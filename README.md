@@ -1,2 +1,13 @@
-# agentic-data-pipeline-assignment
-AI-powered data pipeline built in n8n that performs CSV ingestion, data profiling, AI-based quality analysis, rule-based cleaning, MySQL upsert, SQL analytics, and automated executive report generation.
+# Agentic Data Pipeline Assignment
+
+This project implements an AI-powered data pipeline using n8n.
+
+Workflow steps:
+- Read CSV data
+- Perform dataset profiling
+- AI-based data quality analysis
+- Data cleaning using JavaScript
+- Upsert cleaned data into MySQL
+- Run SQL analytics
+- Generate an executive report using AI
+- Export report as a text file
