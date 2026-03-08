@@ -1,0 +1,495 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -8752,
+        -48
+      ],
+      "id": "f741a499-06d5-4cc9-9059-021168a39e73",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "fileSelector": "C:\\Users\\lokesh\\.n8n-files\\Employee.csv",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        -8528,
+        -48
+      ],
+      "id": "013aeb79-e115-42ab-8f03-5fc57a1b52a4",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "jsCode": "const allRows = items.map(item => item.json);\nconst rowCount = allRows.length;\nconst columns = Object.keys(allRows[0] || {});\nlet missingStats = {};\nlet typeStats = {};\nlet basicStats = {};\ncolumns.forEach(col => {\nlet values = allRows.map(r => r[col]);\nlet missing = values.filter(v => v === null || v === \"\" || v === undefined).length;\nmissingStats[col] = ((missing / rowCount) * 100).toFixed(2);\nlet numericCount = values.filter(v => !isNaN(parseFloat(v))).length;\ntypeStats[col] = {\nnumeric_percentage: ((numericCount / rowCount) * 100).toFixed(2)\n};\nlet negatives = values.filter(v => !isNaN(v) && Number(v) < 0).length;\nbasicStats[col] = {\nnegative_values: negatives\n};\n});\nreturn [\n{\njson: {\nrow_count: rowCount,\ncolumns: columns,\nmissing_percentage: missingStats,\ntype_analysis: typeStats,\nanomaly_signals: basicStats,\nsample_rows: allRows.slice(0, 5)\n}\n}\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -8080,
+        -48
+      ],
+      "id": "a75c6ac0-5887-4872-90b2-555a1d6c96ae",
+      "name": "Prepare Data for Analysis"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -8304,
+        -48
+      ],
+      "id": "665202c7-9e09-453d-b3b9-5d847a6fbcc3",
+      "name": "Extract From CSV"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Data Quality Analysis Agent.\nIMPORTANT RULES:\n1. Only refer to provided column names.\n2. Do not invent new columns.\n3. If insufficient evidence exists, state: \"Not detectable from provided data\".\n4. Return structured JSON only.\nDataset summary:\n{{ JSON.stringify($json) }}\nReturn strictly in this format:\n{\n\"missing_values_analysis\": {},\n\"data_type_analysis\": {},\n\"anomaly_detection\": {}\n}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -7856,
+        -48
+      ],
+      "id": "609cde41-363f-4817-9cc3-daffd2868724",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -7792,
+        176
+      ],
+      "id": "ba151dd3-a0dc-48ec-9251-ec131daf7024",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "AZEYK1eNWbUJQZx9",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Analysis Summary Paste this EXACT code:\n/*const rawText = $json.output?.[0]?.content?.[0]?.text;*/\nconst rawText = $json.text;\nif (!rawText) {\nreturn [{ json: { error: \"OpenAI text not found\", received: $json } }];\n}\nlet aiOutput;\ntry {\naiOutput = JSON.parse(rawText);\n} catch (err) {\nreturn [{ json: { error: \"JSON parse failed\", rawText } }];\n}\nif (!aiOutput.missing_values_analysis) {\nreturn [{ json: { error: \"missing_values_analysis not found\", aiOutput } }];\n}\nconst missingValues = aiOutput.missing_values_analysis;\nlet maxMissing = 0;\nfor (const col in missingValues) {\nconst percent = parseFloat(String(missingValues[col]).replace(\"%\", \"\"));\nif (!isNaN(percent) && percent > maxMissing) {\nmaxMissing = percent;\n}\n}\nreturn [\n{\njson: {\nmax_missing_percentage: maxMissing,\nmissing_values: missingValues\n}\n}\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -7504,
+        -48
+      ],
+      "id": "77f663b3-1dc0-4a70-b313-62e230ab67af",
+      "name": "Analysis Summary"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "afd8fd71-2358-4686-933d-b1789a339b1f",
+              "leftValue": "={{$json.max_missing_percentage}}",
+              "rightValue": 20,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -7280,
+        -48
+      ],
+      "id": "6d81a6ab-f8c6-481f-a364-3910d87a7d22",
+      "name": "Decide Next Step"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e4c2de16-fa45-4fac-af8b-6d3380a84989",
+              "name": "workflow_status",
+              "value": "Stopped",
+              "type": "string"
+            },
+            {
+              "id": "8b1faeae-f724-4791-a30c-ff4c52440887",
+              "name": "reason",
+              "value": "Missing values exceed acceptable threshold",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -7056,
+        -144
+      ],
+      "id": "ff97c6de-7e65-41fc-a9d4-0546f8f2969a",
+      "name": "Stop Here"
+    },
+    {
+      "parameters": {
+        "jsCode": "/*This ensures:\n● No missing age\n● No invalid salary\n● Proper numeric types\n*/\nconst originalItems = $items(\"Extract From CSV\");\nlet cleaned = [];\nfor (const item of originalItems) {\nconst row = item.json;\nif (row.age === null || row.age === undefined || String(row.age).trim() === \"\") {\ncontinue;\n}\nif (isNaN(parseFloat(row.salary))) {\ncontinue;\n}\nrow.employee_id = parseInt(row.employee_id);\nrow.age = parseInt(row.age);\nrow.salary = parseFloat(row.salary);\nrow.joining_year = parseInt(row.joining_year);\ncleaned.push({ json: row });\n}\nreturn cleaned;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -7056,
+        48
+      ],
+      "id": "d392faa9-d22b-4211-a730-0933b5e143a5",
+      "name": "STEP 9 — Cleaning Layer"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "table": {
+          "__rl": true,
+          "value": "employees",
+          "mode": "list",
+          "cachedResultName": "employees"
+        },
+        "columnToMatchOn": "employee_id",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -6832,
+        48
+      ],
+      "id": "b3dcdec1-3854-4cd5-b888-ab212f43f0a6",
+      "name": "STEP 11 — Upsert Node",
+      "credentials": {
+        "mySql": {
+          "id": "nYH3iq8Sc2xywo8m",
+          "name": "MySQL account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT \nCOUNT(*) AS total_employees,\nROUND(AVG(salary),2) AS average_salary,\nMAX(salary) AS highest_salary,\nMIN(salary) AS lowest_salary,\nROUND(AVG(age),1) AS average_age\nFROM employees;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -6624,
+        48
+      ],
+      "id": "9f93562b-4123-4913-97b2-40af6fb38cc4",
+      "name": "STEP 12 — SQL Queries",
+      "credentials": {
+        "mySql": {
+          "id": "nYH3iq8Sc2xywo8m",
+          "name": "MySQL account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT department, COUNT(*) AS employee_count\nFROM employees\nGROUP BY department;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -6416,
+        48
+      ],
+      "id": "d4dbe40c-3e9f-46bc-8b58-fdcb34cc8977",
+      "name": "STEP 12 — Second SQL Query",
+      "credentials": {
+        "mySql": {
+          "id": "nYH3iq8Sc2xywo8m",
+          "name": "MySQL account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const overview = $items(\"STEP 12 — SQL Queries\")[0].json;\nconst deptRows = $items(\"STEP 12 — Second SQL Query\").map(i => i.json);\n\nlet dept = {};\n\ndeptRows.forEach(row => {\n  dept[row.department || \"Unknown\"] = row.employee_count;\n});\n\nreturn [{\n  json: {\n    overview,\n    department_distribution: dept\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -6208,
+        48
+      ],
+      "id": "241268fe-17e2-4478-b1ea-5b929d53728d",
+      "name": "STEP 13 — Flatten the Data"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a senior data analyst.\n\nGenerate a professional plain-text executive report.\n\nStructure:\n\nWORKFORCE OVERVIEW\nSALARY INSIGHTS\nDEPARTMENT DISTRIBUTION\nKEY OBSERVATIONS\nRECOMMENDATIONS\n\nOverview:\n{{JSON.stringify($json.overview)}}\n\nDepartment Distribution:\n{{JSON.stringify($json.department_distribution)}}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -6000,
+        48
+      ],
+      "id": "d01a48dd-ddef-4df2-af81-51cf25880814",
+      "name": "Basic LLM Chain1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -6080,
+        256
+      ],
+      "id": "8bb8db4e-3c8b-4f2e-86b6-6857f804848c",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "AZEYK1eNWbUJQZx9",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "/*STEP 15 — Convert to Text File*/\nlet report =\n  $json.report ||\n  $json.content ||\n  $json.text ||\n  $json.output?.[0]?.content?.[0]?.text;\n\nreturn [{\n  binary: {\n    data: {\n      data: Buffer.from(report, 'utf8').toString('base64'),\n      mimeType: 'text/plain',\n      fileName: `Employee_Report_${new Date().toISOString().slice(0,10)}.txt`\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -5648,
+        48
+      ],
+      "id": "ea47d9a8-fd6b-4827-9c45-1c6aa0aecd81",
+      "name": "STEP 15 — Convert to Text File"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Extract From CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract From CSV": {
+      "main": [
+        [
+          {
+            "node": "Prepare Data for Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Data for Analysis": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Analysis Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analysis Summary": {
+      "main": [
+        [
+          {
+            "node": "Decide Next Step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide Next Step": {
+      "main": [
+        [
+          {
+            "node": "Stop Here",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "STEP 9 — Cleaning Layer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "STEP 9 — Cleaning Layer": {
+      "main": [
+        [
+          {
+            "node": "STEP 11 — Upsert Node",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "STEP 11 — Upsert Node": {
+      "main": [
+        [
+          {
+            "node": "STEP 12 — SQL Queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "STEP 12 — SQL Queries": {
+      "main": [
+        [
+          {
+            "node": "STEP 12 — Second SQL Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "STEP 12 — Second SQL Query": {
+      "main": [
+        [
+          {
+            "node": "STEP 13 — Flatten the Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "STEP 13 — Flatten the Data": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain1": {
+      "main": [
+        [
+          {
+            "node": "STEP 15 — Convert to Text File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "9777b4a0-0bee-4610-adbc-c1b4c995efe2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4c84603f30fc25ad1cf66b1a37a4f4895f03cf83e9ddcd7f576381a137490baa"
+  },
+  "id": "Mv6k8xjuApDrn3Qc",
+  "tags": []
+}
